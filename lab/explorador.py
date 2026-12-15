@@ -7,13 +7,19 @@ de la base BEST de la CMF. Cada serie se descarga una vez y queda en ``datos/dem
 Las descargas necesitan las claves en el servidor: ``BCCH_TOKEN`` y ``CMF_API_KEY``, en el entorno
 o en un archivo ``.env`` en la raíz. La CMF permite 100 consultas al día y cada una cubre hasta
 doce meses, así que el explorador lleva la cuenta del día y avisa antes de agotarla.
+
+En una app pública, cualquier visitante descarga con las claves del servidor. Por eso las
+descargas del Banco Central también tienen un tope diario compartido por todos los visitantes:
+``LAB_CUOTA_BCCH`` (50 por defecto; 0 las desactiva).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import tempfile
+import threading
 import unicodedata
 from datetime import date, datetime, timedelta
 from functools import cache
@@ -29,6 +35,7 @@ CATALOGO_BCCH = CARPETA / "catalogo_bcch.csv.gz"
 CATALOGO_CMF = CARPETA / "catalogo_cmf.csv.gz"
 DEMANDA = CARPETA / "demanda"
 CUOTA_CMF = 100
+CUOTA_BCCH = int(os.environ.get("LAB_CUOTA_BCCH", "50"))
 FRECUENCIA_BCCH = {"DAILY": "D", "MONTHLY": "M", "QUARTERLY": "T", "ANNUAL": "A"}
 
 
@@ -165,21 +172,36 @@ def carpeta_demanda() -> Path:
     raise OSError("No hay una carpeta donde guardar las descargas.")
 
 
+_CANDADO_CUOTA = threading.Lock()
+
+
 def _ruta_cuota() -> Path:
-    return carpeta_demanda() / "cuota_cmf.json"
+    return carpeta_demanda() / "cuota.json"
+
+
+def _registro_hoy() -> dict:
+    """Consultas del día por fuente, compartidas por todas las sesiones del servidor."""
+    ruta = _ruta_cuota()
+    try:
+        registro = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
+    except (OSError, ValueError):
+        registro = {}
+    return registro if registro.get("fecha") == date.today().isoformat() else {"fecha": date.today().isoformat()}
+
+
+def consultas_hoy(fuente: str) -> int:
+    return int(_registro_hoy().get(fuente, 0))
 
 
 def consultas_cmf_hoy() -> int:
-    ruta = _ruta_cuota()
-    if not ruta.exists():
-        return 0
-    registro = json.loads(ruta.read_text(encoding="utf-8"))
-    return int(registro.get(date.today().isoformat(), 0))
+    return consultas_hoy("CMF")
 
 
-def _sumar_consultas(n: int) -> None:
-    hoy = date.today().isoformat()
-    _ruta_cuota().write_text(json.dumps({hoy: consultas_cmf_hoy() + n}), encoding="utf-8")
+def _sumar_consultas(n: int, fuente: str = "CMF") -> None:
+    with _CANDADO_CUOTA:
+        registro = _registro_hoy()
+        registro[fuente] = int(registro.get(fuente, 0)) + n
+        _ruta_cuota().write_text(json.dumps(registro), encoding="utf-8")
 
 
 def consultas_necesarias(inicio: date, fin: date) -> int:
@@ -206,8 +228,12 @@ def descargar_bcch(codigo: str, inicio: date = date(1990, 1, 1)) -> pd.Series:
     ruta = _ruta("BCCh", codigo)
     if _vigente(ruta):
         return pd.read_csv(ruta, index_col="fecha", parse_dates=True)["valor"]
+    if consultas_hoy("BCCh") >= CUOTA_BCCH:
+        raise ValueError(f"Se alcanzó el tope de {CUOTA_BCCH} descargas diarias del Banco Central en este servidor. "
+                         "Las series ya descargadas siguen disponibles; las nuevas, mañana.")
     from dsaplicado import bcch
 
+    _sumar_consultas(1, "BCCh")
     serie = bcch.ClienteBCCh(bcch.leer_token(RAIZ)).serie(codigo, inicio, date.today())
     if serie.empty:
         raise ValueError(f"La serie {codigo} no tiene datos.")
@@ -270,27 +296,73 @@ def inferir_frecuencia(serie: pd.Series) -> str:
     return "A"
 
 
+_SIN_HTML = str.maketrans({"<": "‹", ">": "›", '"': "”", "'": "’", "`": "’"})
+
+
+def texto_seguro(texto: str) -> str:
+    """Cambia los caracteres que abren etiquetas o cierran atributos HTML por equivalentes tipográficos.
+
+    Los nombres de las series de la sesión vienen de archivos subidos o de catálogos externos y
+    terminan dentro del HTML de lecturas, gráficos y tablas: se limpian una vez, al entrar.
+    """
+    return str(texto).translate(_SIN_HTML)
+
+
+def id_seguro(*partes: str) -> str:
+    """Id de una serie de la sesión: solo letras, números, punto, guion y guion bajo."""
+    return re.sub(r"[^\w.-]", "_", "_".join(map(str, partes)))
+
+
 def serie_de_sesion(id_: str, nombre: str, fuente: str, codigo: str, unidad: str, frecuencia: str) -> Serie:
     # Las series semanales se tratan como diarias: el laboratorio las puede llevar a cualquier frecuencia más baja.
-    return Serie(id_, nombre, f"Agregadas en esta sesión ({fuente})", fuente, codigo,
+    return Serie(id_, texto_seguro(nombre), f"Agregadas en esta sesión ({fuente})", fuente, texto_seguro(codigo),
                  "D" if frecuencia == "S" else frecuencia, unidad, "sesion")
+
+
+def _a_numero(columna: pd.Series, separador: str) -> pd.Series:
+    """Texto a número, con el separador decimal y el de miles que use la columna.
+
+    «1.234,5» y «1,234.5» valen 1234,5: el decimal es el signo que va al final. Con un solo signo,
+    varios puntos o comas en un valor son de miles; si no, una coma es decimal salvo en un archivo
+    separado por comas (allí solo aparece entre comillas, como en «"1,234"»), y un punto es
+    decimal siempre. «1.234» solo, sin más pistas en la columna, se lee como 1,234.
+    """
+    texto = columna.astype("string").str.replace(r"[\s $%]", "", regex=True)
+    valores = texto.dropna()
+    comas, puntos = valores.str.contains(",", regex=False), valores.str.contains(".", regex=False)
+    ambos = comas & puntos
+    if ambos.any():
+        coma_al_final = valores[ambos].str.rfind(",") > valores[ambos].str.rfind(".")
+        decimal = "," if coma_al_final.mean() >= 0.5 else "."
+    elif comas.any() and puntos.any():
+        decimal = "." if separador == "," else ","
+    elif comas.any():
+        decimal = "." if valores.str.count(",").gt(1).any() or separador == "," else ","
+    else:
+        decimal = "," if valores.str.count(r"\.").gt(1).any() else "."
+    miles = "." if decimal == "," else ","
+    normal = texto.str.replace(miles, "", regex=False).str.replace(decimal, ".", regex=False)
+    return pd.to_numeric(normal, errors="coerce").astype(float)
 
 
 def leer_csv(contenido: bytes) -> pd.DataFrame:
     """CSV subido por el usuario: la primera columna es la fecha y las demás son series numéricas.
 
-    Acepta coma o punto y coma como separador, y coma o punto como separador decimal.
+    El separador de columnas sale de la primera línea (punto y coma, tabulación o coma). Los números
+    aceptan coma o punto decimal y separador de miles, también los símbolos $ y %.
     """
     from io import StringIO
 
     texto = contenido.decode("utf-8-sig", errors="replace")
-    separador = ";" if texto.count(";") > texto.count(",") else ","
-    decimal = "," if separador == ";" else "."
-    tabla = pd.read_csv(StringIO(texto), sep=separador, decimal=decimal)
-    fechas = pd.to_datetime(tabla.iloc[:, 0], dayfirst=True, errors="coerce")
+    cabecera = texto.split("\n", 1)[0]
+    separador = ";" if ";" in cabecera else ("\t" if "\t" in cabecera else ",")
+    tabla = pd.read_csv(StringIO(texto), sep=separador, dtype=str)
+    primera = tabla.iloc[:, 0].astype("string").str.strip()
+    iso = primera.str.match(r"\d{4}-\d{1,2}-\d{1,2}").mean() > 0.5  # 2024-01-31; si no, el día va primero
+    fechas = pd.to_datetime(primera, format="ISO8601" if iso else None, dayfirst=not iso, errors="coerce")
     if fechas.isna().mean() > 0.5:
         raise ValueError("La primera columna debe tener fechas, por ejemplo 2024-01-31 o 31-01-2024.")
-    tabla = tabla.iloc[:, 1:].apply(pd.to_numeric, errors="coerce")
+    tabla = tabla.iloc[:, 1:].apply(_a_numero, separador=separador)
     tabla.index = pd.DatetimeIndex(fechas, name="fecha")
     tabla = tabla[tabla.index.notna()].sort_index().dropna(how="all", axis=1)
     if tabla.empty:

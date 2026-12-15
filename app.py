@@ -9,6 +9,7 @@ sigue respondiendo mientras se estima.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 from datetime import date
 from pathlib import Path
@@ -226,8 +227,9 @@ datos_csv = ui.nav_panel(
     "Subir CSV",
     ui.layout_columns(
         tarjeta("Subir una serie propia",
-                ui.p("La primera columna debe tener fechas y las demás, números. Acepta coma o punto y coma como "
-                     "separador. Cada columna se agrega como una serie de la sesión.", class_="lb-texto"),
+                ui.p("La primera columna debe tener fechas y las demás, números. Acepta coma, punto y coma o "
+                     "tabulación como separador, y números como 1.234,5 o 1,234.5. Cada columna se agrega como una "
+                     "serie de la sesión.", class_="lb-texto"),
                 ui.input_file("csv_archivo", None, accept=[".csv", ".txt"], button_label="Elegir archivo",
                               placeholder="Ningún archivo"),
                 ui.input_select("csv_unidad", "Unidad de las columnas", {"precio": "Precio o nivel positivo",
@@ -592,7 +594,10 @@ pagina_guia = ui.nav_panel(
                             "validadas contra statsmodels, arch y tablas publicadas. El laboratorio agrega pruebas que "
                             "reproducen sus resultados con estos mismos datos:"),
                        ui.tags.ul(ui.tags.li("VaR al 99% desde 2015: 37 excepciones del DCC-GARCH, 49 de la simulación "
-                                             "histórica y 48 de la EWMA, frente a 29 esperadas."),
+                                             "histórica y 48 de la EWMA, frente a 29 esperadas. La pestaña VaR, con "
+                                             "los valores por defecto, muestra 36 del DCC-GARCH: el notebook arma la "
+                                             "muestra junto con el cobre, que no está en la cartera pero cambia "
+                                             "levemente la estimación de los GARCH."),
                                   ui.tags.li("VAR estructural: un alza de 25 pb de la TPM sube el swap a 2 años 11 pb en "
                                              "el mes y 27 pb en tres meses; el Tesoro explica 40% de la sorpresa del "
                                              "swap a 10 años."),
@@ -937,7 +942,7 @@ def server(input, output, session):
         columnas = ["codigo", "nombre", "frecuencia", "desde", "hasta"] if input.exp_fuente() == "BCCh" else \
             ["codigo", "nombre", "cuadro", "entidad"]
         return render.DataGrid(t[[c for c in columnas if c in t]].reset_index(drop=True), selection_mode="row",
-                               height="380px", width="100%")
+                               height="380px", width="100%", summary="Filas {start} a {end} de {total}")
 
     @reactive.calc
     def exp_elegida() -> dict | None:
@@ -961,15 +966,18 @@ def server(input, output, session):
         fila = exp_elegida()
         if not fila:
             return sin_datos("Elige una serie en la tabla de resultados.")
-        partes = [f"<b>{fila.get('nombre', '')}</b>", f"<code>{fila.get('codigo', '')}</code>"]
+        campo = lambda clave: html.escape(str(fila.get(clave, "")))  # noqa: E731 - catálogos externos
+        partes = [f"<b>{campo('nombre')}</b>", f"<code>{campo('codigo')}</code>"]
         if input.exp_fuente() == "CMF":
             desde = input.exp_desde() or date(2018, 1, 1)
             n = explorador.consultas_necesarias(desde, HOY)
-            partes.append(f"Cuadro: {fila.get('cuadro', '')}. Descargarla desde {fecha_corta(desde)} usa <b>{n}</b> "
+            partes.append(f"Cuadro: {campo('cuadro')}. Descargarla desde {fecha_corta(desde)} usa <b>{n}</b> "
                           f"consultas; hoy van {explorador.consultas_cmf_hoy()} de {explorador.CUOTA_CMF}.")
         else:
-            partes.append(f"Frecuencia {FRECUENCIAS.get(fila.get('frecuencia'), fila.get('frecuencia'))}, "
-                          f"desde {fila.get('desde', '')} hasta {fila.get('hasta', '')}.")
+            partes.append(f"Frecuencia {html.escape(str(FRECUENCIAS.get(fila.get('frecuencia'), fila.get('frecuencia'))))}, "
+                          f"desde {campo('desde')} hasta {campo('hasta')}. Hoy van "
+                          f"{explorador.consultas_hoy('BCCh')} de {explorador.CUOTA_BCCH} descargas del Banco Central "
+                          "en este servidor.")
         return ui.HTML("<div class='lb-texto'>" + "<br>".join(partes) + "</div>")
 
     @render.ui
@@ -979,7 +987,9 @@ def server(input, output, session):
         for fuente, nombre, variable in (("BCCh", "Banco Central", "BCCH_TOKEN"), ("CMF", "CMF", "CMF_API_KEY")):
             texto.append(f"<li>{nombre}: {'disponible' if claves[fuente] else f'sin clave ({variable})'}</li>")
         return ui.HTML("<div class='lb-nota-barra'>Descargas a pedido:<ul>" + "".join(texto) + "</ul>Sin clave, el "
-                       "buscador funciona, pero la serie no se puede descargar.</div>")
+                       "buscador funciona, pero la serie no se puede descargar. Las descargas usan las claves del "
+                       f"servidor, con topes diarios compartidos: {explorador.CUOTA_BCCH} del Banco Central y "
+                       f"{explorador.CUOTA_CMF} consultas a la CMF.</div>")
 
     @ui.bind_task_button(button_id="exp_agregar")
     @reactive.extended_task
@@ -991,7 +1001,7 @@ def server(input, output, session):
             else:
                 serie = explorador.descargar_cmf(codigo_serie, desde)
             frecuencia = explorador.inferir_frecuencia(serie)
-            id_ = f"{fuente.lower()}_{codigo_serie}"
+            id_ = explorador.id_seguro(fuente.lower(), codigo_serie)
             meta = explorador.serie_de_sesion(id_, str(fila.get("nombre", codigo_serie))[:90], fuente, codigo_serie,
                                               unidad, frecuencia)
             return {"id": id_, "meta": meta, "serie": serie}
@@ -1055,7 +1065,7 @@ def server(input, output, session):
         nuevas = dict(extras.get())
         for columna in t.columns:
             serie = t[columna].dropna()
-            id_ = f"csv_{nombre_archivo}_{columna}".replace(" ", "_")
+            id_ = explorador.id_seguro("csv", nombre_archivo, columna)
             meta = explorador.serie_de_sesion(id_, f"{columna} ({nombre_archivo})", "CSV", str(columna),
                                               input.csv_unidad(), explorador.inferir_frecuencia(serie))
             nuevas[id_] = (meta, serie)
@@ -1409,18 +1419,28 @@ def server(input, output, session):
     # ======================== VaR ========================
 
     EXPOSICIONES_EJEMPLO = {"dolar": (0.1, True), "spc_10a": (-40.0, False), "ust_10a": (-0.0425, True)}
+    # Las entradas se identifican por posición; al cambiar los factores se guardan por serie para no perderlas.
+    exposiciones_escritas: dict[str, tuple[float, bool]] = {}
+    factores_mostrados: list[str] = []
 
     @render.ui
     def var_exposiciones():
         ids = list(input.var_series())
         e = ex()
+        with reactive.isolate():
+            for k, id_ in enumerate(factores_mostrados):
+                try:
+                    exposiciones_escritas[id_] = (float(input[f"var_w_{k}"]() or 0.0), bool(input[f"var_usd_{k}"]()))
+                except Exception:  # noqa: BLE001 - la entrada todavía no llega del navegador
+                    pass
+        factores_mostrados[:] = ids
         if not ids:
             return None
         filas = []
         for k, id_ in enumerate(ids):
             s = datos.meta(id_, e)
             unidad = "pb" if s.unidad == "tasa" else ("pp" if s.unidad in ("pct", "var") else "1%")
-            valor, en_dolares = EXPOSICIONES_EJEMPLO.get(id_, (1.0, False))
+            valor, en_dolares = exposiciones_escritas.get(id_) or EXPOSICIONES_EJEMPLO.get(id_, (1.0, False))
             filas.append(ui.div(
                 ui.div(s.nombre, class_="lb-exposicion-nombre"),
                 ui.layout_columns(
@@ -1440,7 +1460,7 @@ def server(input, output, session):
                 exposiciones[id_] = float(input[f"var_w_{k}"]() or 0.0)
                 en_dolares[id_] = bool(input[f"var_usd_{k}"]())
             except Exception:  # noqa: BLE001 - las entradas recién creadas aún no llegan
-                valor, usd = EXPOSICIONES_EJEMPLO.get(id_, (1.0, False))
+                valor, usd = exposiciones_escritas.get(id_) or EXPOSICIONES_EJEMPLO.get(id_, (1.0, False))
                 exposiciones[id_], en_dolares[id_] = valor, usd
         desde, hasta = input.var_rango()
         return {"series": ids, "transformaciones": datos.transformaciones_modo(ids, "cambios", e), "desde": desde,

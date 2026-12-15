@@ -60,6 +60,8 @@ La econometría viene del paquete `cuantbanca` de [finanzas-cuantitativas-banca]
 | Elasticidad de largo plazo del swap a 10 años frente a la TPM | 0,43 | 0,432 |
 | Corrección de la TPM hacia lo que anticipa el swap a 2 años | 37,5 pb por 100 pb | 37,5 pb |
 
+En el VaR, el notebook arma la muestra con el dólar, el cobre y las dos tasas, aunque el cobre no entre en la cartera. La pestaña VaR usa solo los tres factores de la cartera y, con sus valores por defecto, muestra 36 excepciones del DCC-GARCH en vez de 37.
+
 **Propiedades de cada modelo** con datos simulados:
 
 - El GARCH recupera sus parámetros.
@@ -78,7 +80,7 @@ Requiere Python 3.10 o superior.
 python -m venv .venv
 source .venv/bin/activate        # en Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                           # 31 pruebas, cerca de un minuto
+pytest                           # 49 pruebas, cerca de un minuto
 shiny run app.py                 # abre http://127.0.0.1:8000
 ```
 
@@ -100,7 +102,7 @@ La aplicación está publicada en [Posit Connect Cloud](https://01a27a13-5a2c-83
 1. En [connect.posit.cloud](https://connect.posit.cloud/), entra con tu cuenta y presiona **Publish**. La primera vez, instala la aplicación de GitHub cuando lo pida.
 2. Elige **Shiny**, el repositorio `laboratorio-econometrico-chile`, la rama `main` y `app.py` como archivo principal. Python 3.11 es el valor por defecto y es el que usan las pruebas.
 3. Deja activado **Automatically publish on push**: así la actualización diaria de datos también actualiza la aplicación.
-4. Opcional: en **Environment**, agrega `BCCH_TOKEN` para que el explorador descargue series del Banco Central. Si agregas `CMF_API_KEY`, recuerda que cualquier visitante gasta la cuota de 100 consultas diarias de esa clave.
+4. Opcional: en **Environment**, agrega `BCCH_TOKEN` para que el explorador descargue series del Banco Central, y `CMF_API_KEY` para la CMF. **Ojo:** en una app pública, cualquier visitante descarga con tus claves. El explorador nunca muestra las claves y pone topes diarios compartidos por todos los visitantes: 100 consultas a la CMF, que es la cuota de la clave, y 50 descargas del Banco Central. Cambia este último con `LAB_CUOTA_BCCH`; con `0` se desactivan esas descargas. Si no quieres compartir tus claves, no las agregues: el resto de la app funciona igual.
 
 Los paquetes propios se instalan desde un commit fijo de GitHub en formato zip, así que el servidor no necesita git. La aplicación también corre en shinyapps.io o en un contenedor en Hugging Face Spaces o Render. Las claves van siempre como variables de entorno del servicio, nunca en el repositorio.
 
