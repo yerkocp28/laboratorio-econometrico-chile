@@ -17,3 +17,6 @@ include = ["lab"]
 testpaths = ["tests"]
 pythonpath = ["."]
 filterwarnings = ["ignore::FutureWarning", "ignore::DeprecationWarning", "ignore::RuntimeWarning"]
+markers = [
+    "reproduccion: compara con los números publicados; una revisión histórica de los datos puede moverlos",
+]

@@ -3,6 +3,9 @@
 Las fechas de corte están fijas para que la actualización diaria de los datos no cambie los
 números. Si una prueba falla después de actualizar, revisa primero si el Banco Central revisó
 la historia de alguna serie.
+
+La actualización automática de los datos no corre estas pruebas (``-m "not reproduccion"``):
+una revisión histórica no debe frenar los datos nuevos. Sí corren en cada push.
 """
 
 from datetime import date
@@ -12,6 +15,8 @@ import pytest
 
 from lab import cointegracion as ci
 from lab import datos, riesgo, svar
+
+pytestmark = pytest.mark.reproduccion
 
 FIN_VAR = date(2026, 12, 11)
 FIN_MENSUAL = date(2026, 11, 30)

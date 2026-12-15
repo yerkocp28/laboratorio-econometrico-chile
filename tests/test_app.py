@@ -52,6 +52,23 @@ def test_correlacion_var_estructural_y_cointegracion_por_defecto():
     assert "tabla" in coi
 
 
+@pytest.mark.parametrize("factores", [["dolar", "spc_10a"], ["spc_10a", "ust_10a"]])
+def test_el_codigo_del_var_reproduce_la_estimacion(factores):
+    """También cuando una exposición está en US$ y el dólar no es un factor de la cartera."""
+    from lab import codigo, riesgo
+
+    exposiciones = {"dolar": 0.1, "spc_10a": -40.0, "ust_10a": -0.0425}
+    en_dolares = {f: f != "spc_10a" for f in factores}
+    p = dict(series=factores, transformaciones=datos.transformaciones_modo(factores, "cambios"),
+             desde=date(2021, 1, 1), hasta=date(2026, 12, 11), alinear=True,
+             exposiciones={f: exposiciones[f] for f in factores}, en_dolares=en_dolares, metodos=["hs", "normal"],
+             nivel=0.99, inicio=date(2024, 1, 1), ventana=250, lam=0.94, cada="A", dolar="dolar")
+    esperado = tareas.var(p, {})["tabla"]
+    espacio = {}
+    exec(codigo.riesgo(p), espacio)  # noqa: S102 - código generado por el propio laboratorio
+    pd.testing.assert_frame_equal(riesgo.resumen(espacio["resultado"]), esperado)
+
+
 def test_explorador_busca_sin_tildes_y_lee_csv():
     if explorador.catalogo_bcch().empty:
         pytest.skip("Sin catálogo del Banco Central en datos/.")

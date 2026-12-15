@@ -24,6 +24,7 @@ concurrency:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       TIENE_TOKEN: ${{ secrets.BCCH_TOKEN != '' }}
     steps:
@@ -56,9 +57,11 @@ jobs:
             python -m lab.actualizar
           fi
 
+      # Solo las pruebas de estructura: una revisión histórica del Banco Central puede mover los
+      # números publicados y no debe frenar los datos nuevos. La reproducción corre en cada push.
       - name: Pruebas
         if: env.TIENE_TOKEN == 'true'
-        run: pytest -q
+        run: pytest -q -m "not reproduccion"
 
       - name: Guardar los datos nuevos
         if: env.TIENE_TOKEN == 'true'

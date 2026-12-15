@@ -74,17 +74,29 @@ def correlacion(p: dict) -> str:
 
 
 def riesgo(p: dict) -> str:
+    """Sigue los pasos de ``tareas.var``: si alguna exposición está en US$, el dólar entra a la muestra
+    común aunque no sea un factor, y su nivel convierte las exposiciones a pesos."""
+    factores = list(p["series"])
+    con_dolar = bool(p.get("dolar"))
+    ids = factores + (["dolar"] if con_dolar and "dolar" not in factores else [])
+    transformaciones = {**p["transformaciones"]}
+    if "dolar" not in transformaciones and con_dolar:
+        from lab.datos import transformaciones_modo
+
+        transformaciones["dolar"] = transformaciones_modo(["dolar"], "cambios")["dolar"]
+    hasta = str(p["hasta"]) if p["hasta"] else None
+    nivel_dolar = (f"dolar = preparar(['dolar'], 'D', {{'dolar': 'nivel'}}, hasta={hasta!r},\n"
+                   f"                 alinear_dias={p['alinear']!r})['dolar']\n") if con_dolar else "dolar = None\n"
     return (ENCABEZADO +
             "from lab.datos import preparar\n"
             "from lab import riesgo\n\n" +
-            _preparar(p["series"], "D", p["transformaciones"], p["desde"], p["hasta"], p["alinear"], "promedio") +
-            ("niveles = preparar(" + repr(p["series"]) + ", 'D', {}, alinear_dias=" + repr(p["alinear"]) + ")\n"
-             if p.get("dolar") else "") +
+            _preparar(ids, "D", transformaciones, p["desde"], p["hasta"], p["alinear"], "promedio") +
+            nivel_dolar +
+            f"factores = {factores!r}\n"
             f"resultado = riesgo.pronosticar(\n"
-            f"    datos, exposiciones={p['exposiciones']!r}, metodos={p['metodos']!r},\n"
+            f"    datos[factores], exposiciones={p['exposiciones']!r}, metodos={p['metodos']!r},\n"
             f"    nivel={_repr(p['nivel'])}, inicio={str(p['inicio'])!r}, ventana={p['ventana']}, lam={_repr(p['lam'])},\n"
-            f"    cada={p['cada']!r}, en_dolares={p['en_dolares']!r},\n"
-            f"    dolar={'niveles[' + repr(p['dolar']) + ']' if p.get('dolar') else None},\n"
+            f"    cada={p['cada']!r}, en_dolares={p['en_dolares']!r}, dolar=dolar,\n"
             f")\n"
             "print(riesgo.resumen(resultado))\n")
 
