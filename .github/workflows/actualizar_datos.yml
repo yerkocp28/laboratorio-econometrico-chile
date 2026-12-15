@@ -1,0 +1,74 @@
+name: Actualizar datos
+
+# Cada día hábil, después del cierre en Chile: mercado diario y macro mensual.
+# El día 12 de cada mes, también los estados financieros por banco y los cuadros de la CMF.
+# Requiere los secretos BCCH_TOKEN (Banco Central) y CMF_API_KEY (CMF).
+on:
+  schedule:
+    - cron: "45 23 * * 1-5"
+    - cron: "0 12 12 * *"
+  workflow_dispatch:
+    inputs:
+      bancos:
+        description: "Actualizar también bancos y CMF"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-datos
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    env:
+      TIENE_TOKEN: ${{ secrets.BCCH_TOKEN != '' }}
+    steps:
+      - name: Revisar los secretos
+        if: env.TIENE_TOKEN != 'true'
+        run: echo "::notice::Falta el secreto BCCH_TOKEN; no se actualizan los datos."
+
+      - uses: actions/checkout@v4
+        if: env.TIENE_TOKEN == 'true'
+
+      - uses: actions/setup-python@v5
+        if: env.TIENE_TOKEN == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar dependencias
+        if: env.TIENE_TOKEN == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Descargar datos y armar los paneles
+        if: env.TIENE_TOKEN == 'true'
+        env:
+          BCCH_TOKEN: ${{ secrets.BCCH_TOKEN }}
+          CMF_API_KEY: ${{ secrets.CMF_API_KEY }}
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 12 12 * *" ] || [ "${{ inputs.bancos }}" = "true" ]; then
+            python -m lab.actualizar --bancos --cmf
+          else
+            python -m lab.actualizar
+          fi
+
+      - name: Pruebas
+        if: env.TIENE_TOKEN == 'true'
+        run: pytest -q
+
+      - name: Guardar los datos nuevos
+        if: env.TIENE_TOKEN == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/
+          if git diff --cached --quiet; then
+            echo "Sin datos nuevos."
+          else
+            git commit -m "Actualiza los datos al $(date -u +%Y-%m-%d)"
+            git push
+          fi

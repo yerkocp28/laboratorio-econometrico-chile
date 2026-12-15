@@ -1,0 +1,15 @@
+# Claves: nunca se suben
+.env
+api_banco_central.txt
+
+# Entorno y cachés
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+rsconnect-python/
+
+# Descargas a pedido del explorador y archivos temporales
+datos/demanda/
+*.tmp
