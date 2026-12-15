@@ -91,7 +91,14 @@ python -m lab.actualizar --catalogos  # catálogos completos del Banco Central y
 
 Un flujo de GitHub Actions actualiza el mercado cada día hábil y los bancos y la CMF una vez al mes, con los secretos `BCCH_TOKEN` y `CMF_API_KEY`.
 
-**Despliegue.** La aplicación corre en cualquier servicio que ejecute Shiny para Python: Posit Connect Cloud, shinyapps.io o un contenedor en Hugging Face Spaces o Render. Las claves van como variables de entorno del servicio, nunca en el repositorio.
+## Publicación en Posit Connect Cloud
+
+1. En [connect.posit.cloud](https://connect.posit.cloud/), entra con tu cuenta y presiona **Publish**. La primera vez, instala la aplicación de GitHub cuando lo pida.
+2. Elige **Shiny**, el repositorio `laboratorio-econometrico-chile`, la rama `main` y `app.py` como archivo principal. Python 3.11 es el valor por defecto y es el que usan las pruebas.
+3. Deja activado **Automatically publish on push**: así la actualización diaria de datos también actualiza la aplicación.
+4. Opcional: en **Environment**, agrega `BCCH_TOKEN` para que el explorador descargue series del Banco Central. Si agregas `CMF_API_KEY`, recuerda que cualquier visitante gasta la cuota de 100 consultas diarias de esa clave.
+
+Los paquetes propios se instalan desde un commit fijo de GitHub en formato zip, así que el servidor no necesita git. La aplicación también corre en shinyapps.io o en un contenedor en Hugging Face Spaces o Render. Las claves van siempre como variables de entorno del servicio, nunca en el repositorio.
 
 ## Arquitectura
 

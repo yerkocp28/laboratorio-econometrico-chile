@@ -63,3 +63,15 @@ def test_explorador_busca_sin_tildes_y_lee_csv():
     assert tabla["serie A"].iloc[1] == 1.7
     assert explorador.inferir_frecuencia(tabla["serie A"]) == "M"
     assert explorador.inferir_unidad("Tasa de colocación", pd.Series([1.0])) == "tasa"
+
+
+def test_las_descargas_usan_la_carpeta_temporal_si_datos_es_de_solo_lectura(tmp_path, monkeypatch):
+    archivo = tmp_path / "no_es_carpeta"
+    archivo.write_text("x")
+    monkeypatch.setattr(explorador, "DEMANDA", archivo / "demanda")  # no se puede crear dentro de un archivo
+    explorador.carpeta_demanda.cache_clear()
+    try:
+        carpeta = explorador.carpeta_demanda()
+        assert carpeta.name == "laboratorio_econometrico" and carpeta.exists()
+    finally:
+        explorador.carpeta_demanda.cache_clear()

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import unicodedata
 from datetime import date, datetime, timedelta
 from functools import cache
@@ -146,8 +147,26 @@ def hay_clave(fuente: str) -> bool:
         return False
 
 
+@cache
+def carpeta_demanda() -> Path:
+    """Carpeta de las descargas a pedido: ``datos/demanda`` si se puede escribir; si no, la temporal del sistema.
+
+    En algunos servicios de hosting la carpeta de la aplicación es de solo lectura.
+    """
+    for carpeta in (DEMANDA, Path(tempfile.gettempdir()) / "laboratorio_econometrico"):
+        try:
+            carpeta.mkdir(parents=True, exist_ok=True)
+            prueba = carpeta / ".prueba_escritura"
+            prueba.write_text("ok", encoding="utf-8")
+            prueba.unlink()
+            return carpeta
+        except OSError:
+            continue
+    raise OSError("No hay una carpeta donde guardar las descargas.")
+
+
 def _ruta_cuota() -> Path:
-    return DEMANDA / "cuota_cmf.json"
+    return carpeta_demanda() / "cuota_cmf.json"
 
 
 def consultas_cmf_hoy() -> int:
@@ -159,7 +178,6 @@ def consultas_cmf_hoy() -> int:
 
 
 def _sumar_consultas(n: int) -> None:
-    DEMANDA.mkdir(parents=True, exist_ok=True)
     hoy = date.today().isoformat()
     _ruta_cuota().write_text(json.dumps({hoy: consultas_cmf_hoy() + n}), encoding="utf-8")
 
@@ -176,7 +194,7 @@ def consultas_necesarias(inicio: date, fin: date) -> int:
 
 def _ruta(fuente: str, codigo: str) -> Path:
     seguro = re.sub(r"[^A-Za-z0-9_.-]", "_", codigo)
-    return DEMANDA / f"{fuente.lower()}_{seguro}.csv"
+    return carpeta_demanda() / f"{fuente.lower()}_{seguro}.csv"
 
 
 def _vigente(ruta: Path, horas: int = 20) -> bool:
@@ -193,7 +211,6 @@ def descargar_bcch(codigo: str, inicio: date = date(1990, 1, 1)) -> pd.Series:
     serie = bcch.ClienteBCCh(bcch.leer_token(RAIZ)).serie(codigo, inicio, date.today())
     if serie.empty:
         raise ValueError(f"La serie {codigo} no tiene datos.")
-    DEMANDA.mkdir(parents=True, exist_ok=True)
     serie.rename("valor").rename_axis("fecha").to_frame().to_csv(ruta)
     return serie.rename("valor")
 
@@ -219,7 +236,6 @@ def descargar_cmf(codigo: str, inicio: date, fin: date | None = None) -> pd.Seri
         raise ValueError(f"La serie {codigo} no tiene datos en ese rango.")
     serie = tabla.set_index("fecha")["valor"].astype(float).sort_index()
     serie.index = pd.DatetimeIndex(serie.index, name="fecha")
-    DEMANDA.mkdir(parents=True, exist_ok=True)
     serie.rename("valor").to_frame().to_csv(ruta)
     return serie.rename("valor")
 

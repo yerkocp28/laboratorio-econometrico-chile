@@ -9,5 +9,7 @@ holidays>=0.110
 openpyxl>=3.1
 pytest>=8.0
 # Paquetes propios: clientes de datos (Banco Central, CMF, FRED) y econometría validada.
-dsaplicado @ git+https://github.com/yerkocp28/Data_Science_Aplicado.git
-cuantbanca @ git+https://github.com/yerkocp28/finanzas-cuantitativas-banca.git
+# Se instalan desde un commit fijo de GitHub, en zip: no necesitan git en el servidor y un cambio en esos
+# repositorios no altera el laboratorio hasta que se actualice el commit aquí.
+dsaplicado @ https://github.com/yerkocp28/Data_Science_Aplicado/archive/64de2cdc8768ade0ce135f0aa15c35dc6754f259.zip
+cuantbanca @ https://github.com/yerkocp28/finanzas-cuantitativas-banca/archive/23ba7b4b2ee270431805a4ee6cc8d726f76c9e91.zip
