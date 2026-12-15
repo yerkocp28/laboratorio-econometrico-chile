@@ -4,6 +4,8 @@ Aplicación interactiva para estimar modelos econométricos con datos reales de 
 
 Está pensada para profesionales de tesorería, riesgo y estudios económicos, y para quien está aprendiendo econometría financiera: cambiar un supuesto y ver qué conclusiones sobreviven es la mejor forma de entender un modelo.
 
+**[Abrir la aplicación en Posit Connect Cloud](https://01a27a13-5a2c-836f-7a16-2c3fedf80f95.share.connect.posit.cloud/)**. Si estuvo inactiva, tarda unos segundos en despertar.
+
 ![Volatilidad](docs/captura_volatilidad.png)
 
 ## Qué tiene
@@ -92,6 +94,8 @@ python -m lab.actualizar --catalogos  # catálogos completos del Banco Central y
 Un flujo de GitHub Actions actualiza el mercado cada día hábil y los bancos y la CMF una vez al mes, con los secretos `BCCH_TOKEN` y `CMF_API_KEY`.
 
 ## Publicación en Posit Connect Cloud
+
+La aplicación está publicada en [Posit Connect Cloud](https://01a27a13-5a2c-836f-7a16-2c3fedf80f95.share.connect.posit.cloud/). Para publicar una copia propia:
 
 1. En [connect.posit.cloud](https://connect.posit.cloud/), entra con tu cuenta y presiona **Publish**. La primera vez, instala la aplicación de GitHub cuando lo pida.
 2. Elige **Shiny**, el repositorio `laboratorio-econometrico-chile`, la rama `main` y `app.py` como archivo principal. Python 3.11 es el valor por defecto y es el que usan las pruebas.
