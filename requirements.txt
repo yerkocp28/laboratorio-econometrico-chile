@@ -11,5 +11,5 @@ pytest>=8.0
 # Paquetes propios: clientes de datos (Banco Central, CMF, FRED) y econometría validada.
 # Se instalan desde un commit fijo de GitHub, en zip: no necesitan git en el servidor y un cambio en esos
 # repositorios no altera el laboratorio hasta que se actualice el commit aquí.
-dsaplicado @ https://github.com/yerkocp28/Data_Science_Aplicado/archive/64de2cdc8768ade0ce135f0aa15c35dc6754f259.zip
+dsaplicado @ https://github.com/yerkocp28/Data_Science_Aplicado/archive/789a14d204d6dd63c4288770518f4be8d19e12d7.zip
 cuantbanca @ https://github.com/yerkocp28/finanzas-cuantitativas-banca/archive/23ba7b4b2ee270431805a4ee6cc8d726f76c9e91.zip

@@ -10,7 +10,7 @@ Uso:
     python -m lab.actualizar --todo          # todo lo anterior
 
 Las claves se leen desde variables de entorno o desde un archivo .env en la raíz: ``BCCH_TOKEN``
-para el Banco Central y ``CMF_API_KEY`` para la CMF. La aplicación nunca descarga los datos del
+para el Banco Central, ``CMF_API_KEY`` para la CMF y ``FRED_API_KEY`` para FRED. La aplicación nunca descarga los datos del
 catálogo: solo lee ``datos/``, así que no necesita claves para funcionar.
 
 La API de la CMF permite 100 consultas al día y cada una cubre hasta doce meses: la actualización
@@ -84,7 +84,7 @@ def descargar_fred(series: list[Serie], inicio: date) -> pd.DataFrame:
             try:
                 columnas[serie.id] = cargar_fred(serie.codigo, carpeta, actualizar=True)
             except Exception as error:  # noqa: BLE001 - una serie que falla no debe detener las demás
-                warnings.warn(f"Se omite {serie.id} ({serie.codigo}): {type(error).__name__}", stacklevel=2)
+                _aviso(f"Se omite {serie.id} ({serie.codigo}) y se conservan sus datos anteriores: {error}")
     tabla = pd.DataFrame(columnas)
     tabla.index = pd.DatetimeIndex(tabla.index, name="fecha")
     return tabla.loc[str(inicio):]

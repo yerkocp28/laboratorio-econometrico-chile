@@ -2,7 +2,8 @@ name: Actualizar datos
 
 # Cada día hábil, después del cierre en Chile: mercado diario y macro mensual.
 # El día 12 de cada mes, también los estados financieros por banco y los cuadros de la CMF.
-# Requiere los secretos BCCH_TOKEN (Banco Central) y CMF_API_KEY (CMF).
+# Requiere los secretos BCCH_TOKEN (Banco Central), CMF_API_KEY (CMF) y FRED_API_KEY (FRED: Tesoro de EE.UU.,
+# VIX y dólar global). Sin FRED_API_KEY, esas series conservan sus datos anteriores con un aviso.
 on:
   schedule:
     - cron: "45 23 * * 1-5"
@@ -50,6 +51,7 @@ jobs:
         env:
           BCCH_TOKEN: ${{ secrets.BCCH_TOKEN }}
           CMF_API_KEY: ${{ secrets.CMF_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           if [ "${{ github.event.schedule }}" = "0 12 12 * *" ] || [ "${{ inputs.bancos }}" = "true" ]; then
             python -m lab.actualizar --bancos --cmf

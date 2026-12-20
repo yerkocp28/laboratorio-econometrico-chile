@@ -97,3 +97,21 @@ def test_sin_cmf_igual_se_arma_el_panel_de_bancos(monkeypatch, capsys):
     actualizar.main()
     assert llamados == ["bancos", "panel", "metadatos"]
     assert "CMF sin actualizar" in capsys.readouterr().err
+
+
+def test_descargar_fred_omite_la_serie_que_falla_y_avisa(monkeypatch, capsys):
+    import pandas as pd
+    from dsaplicado import datos
+
+    from lab import catalogo
+
+    def cargar_falso(codigo, carpeta, actualizar=False):
+        if codigo == "VIXCLS":
+            raise datos.ErrorFRED("La API de FRED respondió 400 al pedir VIXCLS.")
+        return pd.Series([4.3], index=pd.DatetimeIndex(["2026-12-17"], name="fecha"), name=codigo)
+
+    monkeypatch.setattr(datos, "cargar_fred", cargar_falso)
+    series = [s for s in catalogo.SERIES if s.fuente == "FRED" and s.codigo in ("DGS10", "VIXCLS")]
+    tabla = actualizar.descargar_fred(series, date(2026, 12, 1))
+    assert list(tabla.columns) == [s.id for s in series if s.codigo == "DGS10"]
+    assert "VIXCLS" in capsys.readouterr().err

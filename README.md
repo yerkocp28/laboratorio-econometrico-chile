@@ -80,11 +80,11 @@ Requiere Python 3.10 o superior.
 python -m venv .venv
 source .venv/bin/activate        # en Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                           # 49 pruebas, cerca de un minuto
+pytest                           # 50 pruebas, cerca de un minuto
 shiny run app.py                 # abre http://127.0.0.1:8000
 ```
 
-La aplicación lee los datos de `datos/` y funciona sin conexión ni claves. Para actualizar los datos, o para descargar series a pedido desde el explorador, crea un archivo `.env` en la raíz con `BCCH_TOKEN=...` y `CMF_API_KEY=...`. Ese archivo está excluido de git.
+La aplicación lee los datos de `datos/` y funciona sin conexión ni claves. Para actualizar los datos, o para descargar series a pedido desde el explorador, crea un archivo `.env` en la raíz con `BCCH_TOKEN=...`, `CMF_API_KEY=...` y `FRED_API_KEY=...`. La clave de FRED es gratuita, se pide en fredaccount.stlouisfed.org y sirve para el Tesoro de EE.UU., el VIX y el dólar global. Ese archivo está excluido de git.
 
 ```bash
 python -m lab.actualizar              # mercado diario y macro mensual
@@ -93,7 +93,7 @@ python -m lab.actualizar --cmf        # cuadros de la CMF (unas 20 consultas por
 python -m lab.actualizar --catalogos  # catálogos completos del Banco Central y la CMF
 ```
 
-Un flujo de GitHub Actions actualiza el mercado cada día hábil y los bancos y la CMF una vez al mes, con los secretos `BCCH_TOKEN` y `CMF_API_KEY`.
+Un flujo de GitHub Actions actualiza el mercado cada día hábil y los bancos y la CMF una vez al mes, con los secretos `BCCH_TOKEN`, `CMF_API_KEY` y `FRED_API_KEY`.
 
 ## Publicación en Posit Connect Cloud
 
